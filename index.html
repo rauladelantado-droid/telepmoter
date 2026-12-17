@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teleprompter Studio</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          animation: {
+            'pulse-rec': 'pulseRec 1.2s ease-in-out infinite',
+            'pop-in': 'popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
+          },
+          keyframes: {
+            pulseRec: {
+              '0%, 100%': { opacity: '1', transform: 'scale(1)' },
+              '50%': { opacity: '0.3', transform: 'scale(0.92)' },
+            },
+            popIn: {
+              '0%': { opacity: '0', transform: 'scale(0.94)' },
+              '100%': { opacity: '1', transform: 'scale(1)' },
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbars for studio dark look */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Hide scrollbar inside teleprompter overlay */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Range input styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Subtle reading guide gradient fade */
+    .prompter-mask {
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        black 14%,
+        black 86%,
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        black 14%,
+        black 86%,
+        transparent 100%
+      );
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- TOP HEADER BAR -->
+  <header class="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Logo & Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">Teleprompter Studio</h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Grabación profesional con guion superpuesto</p>
+        </div>
+      </div>
+
+      <!-- Recording Status Pill (Hidden when idle) -->
+      <div id="recBadge" class="hidden items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-sm font-semibold">
+        <span id="recDot" class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse-rec"></span>
+        <span id="recStatusLabel">GRABANDO</span>
+        <span id="recTimer" class="font-mono text-white ml-1">00:00</span>
+      </div>
+
+      <!-- Aspect Ratio & Quick Shortcuts Info -->
+      <div class="flex items-center gap-2">
+        <!-- Aspect Ratio Switcher -->
+        <div class="flex items-center bg-slate-950/90 p-1 rounded-xl border border-slate-800">
+          <button id="btnAspect169" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-sky-500 text-slate-950 shadow-sm">
+            16:9
+          </button>
+          <button id="btnAspect916" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white">
+            9:16
+          </button>
+        </div>
+
+        <!-- Keyboard Shortcuts Modal Trigger -->
+        <button id="btnShowShortcuts" type="button" title="Atajos de teclado" class="p-2 rounded-xl border border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white hover:border-slate-700 transition-colors hidden sm:flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+
+    <!-- LEFT / CENTER: CAMERA PREVIEW + TELEPROMPTER + CONTROLS (8 cols on xl) -->
+    <section class="xl:col-span-8 flex flex-col gap-4 w-full">
+
+      <!-- Camera Stage Wrapper (Centers 9:16 or fills 16:9) -->
+      <div class="w-full flex justify-center bg-slate-900/50 border border-slate-800/80 rounded-2xl p-2 sm:p-4 shadow-2xl">
+        <div id="cameraContainer" class="relative w-full aspect-video bg-black rounded-2xl overflow-hidden shadow-inner transition-all duration-300 ring-1 ring-slate-800">
+
+          <!-- Live Video Element -->
+          <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover transform -scale-x-100"></video>
+
+          <!-- Camera Off / Permission Placeholder Overlay -->
+          <div id="cameraPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/95 p-6 text-center z-20">
+            <div class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mb-4 text-sky-400">
+              <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <h2 class="text-lg font-semibold text-white mb-1.5">Cámara y micrófono desactivados</h2>
+            <p id="cameraErrorMsg" class="text-sm text-slate-400 max-w-md mb-5">
+              Activa tu cámara y micrófono para empezar a grabar con el teleprompter superpuesto.
+            </p>
+            <button id="btnEnableCameraOverlay" type="button" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm shadow-lg shadow-sky-500/20 transition-all active:scale-95 flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              Activar cámara y micrófono
+            </button>
+          </div>
+
+          <!-- TELEPROMPTER OVERLAY -->
+          <div id="prompterOverlay" class="absolute inset-0 z-10 pointer-events-none flex flex-col items-center justify-center transition-opacity duration-200">
+            <!-- Adjustable opacity backdrop -->
+            <div id="prompterBackdrop" class="absolute inset-0 bg-slate-950/50 transition-colors duration-150"></div>
+
+            <!-- Subtle Center Reading Guide Bar -->
+            <div class="absolute inset-x-0 top-[42%] -translate-y-1/2 h-16 sm:h-20 border-y border-sky-400/35 bg-sky-400/5 pointer-events-none flex items-center justify-between px-3 sm:px-6 z-20">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400/80 shadow-[0_0_10px_rgba(56,189,248,0.8)]"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400/80 shadow-[0_0_10px_rgba(56,189,248,0.8)]"></span>
+            </div>
+
+            <!-- Scrolling Script Container -->
+            <div id="prompterScrollBox" class="relative z-10 w-full h-full overflow-y-auto no-scrollbar prompter-mask pointer-events-auto">
+              <div id="prompterTextWrapper" class="mx-auto px-6 sm:px-10 transition-all duration-150" style="max-width: 72%; padding-top: 42%; padding-bottom: 65%;">
+                <div id="prompterContent" class="text-white font-semibold leading-relaxed tracking-wide whitespace-pre-wrap text-center drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] select-none" style="font-size: 32px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- COUNTDOWN OVERLAY -->
+          <div id="countdownOverlay" class="hidden absolute inset-0 z-30 bg-slate-950/75 backdrop-blur-sm flex-col items-center justify-center">
+            <span class="text-xs uppercase tracking-[0.25em] text-sky-400 font-semibold mb-2">Preparados...</span>
+            <div id="countdownNumber" class="text-8xl sm:text-9xl font-extrabold text-white drop-shadow-[0_0_30px_rgba(56,189,248,0.5)]">3</div>
+          </div>
+
+          <!-- Top Floating Camera Toggle Chips -->
+          <div class="absolute top-3 left-3 z-20 flex items-center gap-2">
+            <button id="btnToggleCam" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-950/75 hover:bg-slate-900 text-xs font-medium text-slate-200 border border-slate-700/70 backdrop-blur-md flex items-center gap-1.5 transition-colors">
+              <span id="camDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+              <span id="camBtnLabel">Cámara</span>
+            </button>
+            <button id="btnToggleMic" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-950/75 hover:bg-slate-900 text-xs font-medium text-slate-200 border border-slate-700/70 backdrop-blur-md flex items-center gap-1.5 transition-colors">
+              <span id="micDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+              <span id="micBtnLabel">Mic</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PRIMARY RECORDING & SCROLL TRANSPORT BAR -->
+      <div class="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+
+        <!-- Recording Controls -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Countdown Selector -->
+          <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5">
+            <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <select id="countdownSelect" class="bg-transparent text-xs font-semibold text-slate-200 focus:outline-none cursor-pointer">
+              <option value="0" class="bg-slate-900">0s</option>
+              <option value="3" selected class="bg-slate-900">3s</option>
+              <option value="5" class="bg-slate-900">5s</option>
+            </select>
+          </div>
+
+          <!-- Start Record Button -->
+          <button id="btnRecordStart" type="button" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm flex items-center gap-2 shadow-lg shadow-rose-600/25 transition-all active:scale-95">
+            <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
+            Grabar
+          </button>
+
+          <!-- Pause/Resume Record Button -->
+          <button id="btnRecordPause" type="button" disabled class="hidden px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm items-center gap-2 transition-all active:scale-95">
+            <svg id="iconPauseRec" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+            </svg>
+            <span id="labelPauseRec">Pausar</span>
+          </button>
+
+          <!-- Stop Record Button -->
+          <button id="btnRecordStop" type="button" disabled class="hidden px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm border border-slate-600 items-center gap-2 transition-all active:scale-95">
+            <span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>
+            Detener
+          </button>
+        </div>
+
+        <!-- Teleprompter Scroll Controls -->
+        <div class="flex items-center gap-2">
+          <button id="btnPrompterReset" type="button" title="Reiniciar al inicio" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+          <button id="btnPrompterPlay" type="button" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm flex items-center gap-2 shadow-lg shadow-sky-500/20 transition-all active:scale-95">
+            <svg id="iconPlayScroll" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+            <span id="labelPlayScroll">Iniciar scroll</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- TELEPROMPTER SETTINGS GRID -->
+      <div class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Speed -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-400 font-medium">Velocidad</span>
+            <span id="valSpeed" class="text-sky-400 font-mono font-semibold">35 px/s</span>
+          </div>
+          <input id="rangeSpeed" type="range" min="10" max="150" value="35" step="1" class="w-full" />
+        </div>
+
+        <!-- Font Size -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-400 font-medium">Tamaño fuente</span>
+            <span id="valFontSize" class="text-sky-400 font-mono font-semibold">32 px</span>
+          </div>
+          <input id="rangeFontSize" type="range" min="16" max="72" value="32" step="1" class="w-full" />
+        </div>
+
+        <!-- Backdrop Opacity -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-400 font-medium">Opacidad fondo</span>
+            <span id="valOpacity" class="text-sky-400 font-mono font-semibold">50%</span>
+          </div>
+          <input id="rangeOpacity" type="range" min="0" max="90" value="50" step="5" class="w-full" />
+        </div>
+
+        <!-- Text Width / Margins -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-400 font-medium">Ancho del texto</span>
+            <span id="valWidth" class="text-sky-400 font-mono font-semibold">72%</span>
+          </div>
+          <input id="rangeWidth" type="range" min="40" max="100" value="72" step="2" class="w-full" />
+        </div>
+
+        <!-- Toggle Switches Row -->
+        <div class="sm:col-span-2 lg:col-span-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-4 sm:gap-6">
+          <label class="flex items-center gap-2.5 cursor-pointer select-none">
+            <input id="chkSyncRec" type="checkbox" checked class="w-4 h-4 rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-sky-500/40" />
+            <span class="text-xs font-medium text-slate-300">Sincronizar scroll con grabación</span>
+          </label>
+
+          <label class="flex items-center gap-2.5 cursor-pointer select-none">
+            <input id="chkMirrorCam" type="checkbox" checked class="w-4 h-4 rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-sky-500/40" />
+            <span class="text-xs font-medium text-slate-300">Espejo de cámara</span>
+          </label>
+
+          <label class="flex items-center gap-2.5 cursor-pointer select-none">
+            <input id="chkMirrorText" type="checkbox" class="w-4 h-4 rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-sky-500/40" />
+            <span class="text-xs font-medium text-slate-300">Espejo de texto (cristal pro)</span>
+          </label>
+
+          <label class="flex items-center gap-2.5 cursor-pointer select-none">
+            <input id="chkShowPrompter" type="checkbox" checked class="w-4 h-4 rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-sky-500/40" />
+            <span class="text-xs font-medium text-slate-300">Mostrar teleprompter</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: SCRIPT EDITOR PANEL (4 cols on xl) -->
+    <aside class="xl:col-span-4 flex flex-col gap-4 w-full xl:sticky xl:top-20">
+      <div class="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-4 flex flex-col shadow-xl h-[500px] xl:h-[calc(100vh-7.5rem)]">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Editor de guion
+            </h2>
+            <p class="text-[11px] text-slate-400">Los cambios se reflejan al instante en pantalla</p>
+          </div>
+          <button id="btnClearScript" type="button" class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1 rounded-lg hover:bg-rose-500/10 transition-colors">
+            Limpiar
+          </button>
+        </div>
+
+        <!-- Textarea -->
+        <textarea
+          id="scriptInput"
+          placeholder="Escribe o pega tu guion aquí..."
+          class="flex-1 w-full bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 text-sm text-slate-100 leading-relaxed resize-none focus:outline-none focus:border-sky-500/60 focus:ring-1 focus:ring-sky-500/40 transition-colors"
+        ></textarea>
+
+        <!-- Stats Footer -->
+        <div class="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+          <div class="flex items-center gap-3">
+            <span id="wordCount" class="font-medium text-slate-300">0 palabras</span>
+            <span>•</span>
+            <span id="estTime" class="text-sky-400 font-medium">~0:00 lectura</span>
+          </div>
+          <span class="text-[11px] text-slate-500 hidden sm:inline">Espacio: Play/Pausa</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- RECORDING PREVIEW & DOWNLOAD MODAL -->
+  <div id="previewModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl animate-pop-in flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-white">Vista previa de tu grabación</h3>
+          <p class="text-xs text-slate-400">Revisa el vídeo antes de descargarlo a tu dispositivo</p>
+        </div>
+        <button id="btnClosePreview" type="button" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="bg-black rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center max-h-[60vh]">
+        <video id="recordedVideo" controls playsinline class="w-full max-h-[60vh]"></video>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-end gap-3 pt-1">
+        <button id="btnDiscardVideo" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition-colors">
+          Cerrar
+        </button>
+        <a id="btnDownloadVideo" download="teleprompter-studio.webm" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-semibold flex items-center gap-2 shadow-lg shadow-sky-500/20 transition-all cursor-pointer">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          Descargar vídeo
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- KEYBOARD SHORTCUTS MODAL -->
+  <div id="shortcutsModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-2xl animate-pop-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white">Atajos de teclado</h3>
+        <button id="btnCloseShortcuts" type="button" class="text-slate-400 hover:text-white">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-300">Reproducir / Pausar scroll</span>
+          <kbd class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-sky-400">Espacio</kbd>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-300">Aumentar velocidad</span>
+          <kbd class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-sky-400">↑</kbd>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-300">Reducir velocidad</span>
+          <kbd class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-sky-400">↓</kbd>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-slate-700 text-white text-sm font-medium shadow-2xl opacity-0 pointer-events-none transition-all duration-300 translate-y-2"></div>
+
+  <script>
+    // =========================================================================
+    // DEFAULT EXAMPLE SCRIPT (SPANISH)
+    // =========================================================================
+    const DEFAULT_SCRIPT = `¡Hola a todos y bienvenidos a este nuevo vídeo!
+
+Hoy vamos a probar Teleprompter Studio, una herramienta pensada para que puedas grabarte mirando directamente a la lente sin olvidar ni una sola palabra.
+
+Si quieres conseguir un resultado mucho más natural:
+1. Ajusta el ancho del texto para no tener que mover demasiado los ojos de lado a lado.
+2. Coloca la línea guía central lo más cerca posible de tu cámara.
+3. Usa la barra espaciadora para pausar o reanudar el desplazamiento cuando necesites improvisar.
+
+¡Cuando estés listo, pulsa el botón de grabar y disfruta de tu próxima toma!`;
+
+    // =========================================================================
+    // DOM REFERENCES
+    // =========================================================================
+    const cameraContainer = document.getElementById('cameraContainer');
+    const cameraVideo = document.getElementById('cameraVideo');
+    const cameraPlaceholder = document.getElementById('cameraPlaceholder');
+    const cameraErrorMsg = document.getElementById('cameraErrorMsg');
+    const btnEnableCameraOverlay = document.getElementById('btnEnableCameraOverlay');
+
+    const btnToggleCam = document.getElementById('btnToggleCam');
+    const btnToggleMic = document.getElementById('btnToggleMic');
+    const camDot = document.getElementById('camDot');
+    const micDot = document.getElementById('micDot');
+
+    const btnAspect169 = document.getElementById('btnAspect169');
+    const btnAspect916 = document.getElementById('btnAspect916');
+
+    const prompterOverlay = document.getElementById('prompterOverlay');
+    const prompterBackdrop = document.getElementById('prompterBackdrop');
+    const prompterScrollBox = document.getElementById('prompterScrollBox');
+    const prompterTextWrapper = document.getElementById('prompterTextWrapper');
+    const prompterContent = document.getElementById('prompterContent');
+
+    const countdownOverlay = document.getElementById('countdownOverlay');
+    const countdownNumber = document.getElementById('countdownNumber');
+    const countdownSelect = document.getElementById('countdownSelect');
+
+    const recBadge = document.getElementById('recBadge');
+    const recDot = document.getElementById('recDot');
+    const recStatusLabel = document.getElementById('recStatusLabel');
+    const recTimer = document.getElementById('recTimer');
+
+    const btnRecordStart = document.getElementById('btnRecordStart');
+    const btnRecordPause = document.getElementById('btnRecordPause');
+    const iconPauseRec = document.getElementById('iconPauseRec');
+    const labelPauseRec = document.getElementById('labelPauseRec');
+    const btnRecordStop = document.getElementById('btnRecordStop');
+
+    const btnPrompterReset = document.getElementById('btnPrompterReset');
+    const btnPrompterPlay = document.getElementById('btnPrompterPlay');
+    const iconPlayScroll = document.getElementById('iconPlayScroll');
+    const labelPlayScroll = document.getElementById('labelPlayScroll');
+
+    const rangeSpeed = document.getElementById('rangeSpeed');
+    const rangeFontSize = document.getElementById('rangeFontSize');
+    const rangeOpacity = document.getElementById('rangeOpacity');
+    const rangeWidth = document.getElementById('rangeWidth');
+    const valSpeed = document.getElementById('valSpeed');
+    const valFontSize = document.getElementById('valFontSize');
+    const valOpacity = document.getElementById('valOpacity');
+    const valWidth = document.getElementById('valWidth');
+
+    const chkSyncRec = document.getElementById('chkSyncRec');
+    const chkMirrorCam = document.getElementById('chkMirrorCam');
+    const chkMirrorText = document.getElementById('chkMirrorText');
+    const chkShowPrompter = document.getElementById('chkShowPrompter');
+
+    const scriptInput = document.getElementById('scriptInput');
+    const btnClearScript = document.getElementById('btnClearScript');
+    const wordCount = document.getElementById('wordCount');
+    const estTime = document.getElementById('estTime');
+
+    const previewModal = document.getElementById('previewModal');
+    const recordedVideo = document.getElementById('recordedVideo');
+    const btnClosePreview = document.getElementById('btnClosePreview');
+    const btnDiscardVideo = document.getElementById('btnDiscardVideo');
+    const btnDownloadVideo = document.getElementById('btnDownloadVideo');
+
+    const btnShowShortcuts = document.getElementById('btnShowShortcuts');
+    const shortcutsModal = document.getElementById('shortcutsModal');
+    const btnCloseShortcuts = document.getElementById('btnCloseShortcuts');
+    const toast = document.getElementById('toast');
+
+    // =========================================================================
+    // APP STATE
+    // =========================================================================
+    let mediaStream = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let recordedBlobUrl = null;
+    let isCameraEnabled = false;
+    let isMicEnabled = false;
+
+    let isRecording = false;
+    let isRecPaused = false;
+    let recStartTimestamp = 0;
+    let recElapsedBeforePause = 0;
+    let recTimerInterval = null;
+
+    let isScrolling = false;
+    let scrollSpeed = Number(rangeSpeed.value); // pixels per second
+    let lastFrameTime = 0;
+    let rafId = null;
+    let virtualScrollTop = 0;
+
+    let toastTimeout = null;
+    let countdownInterval = null;
+
+    // =========================================================================
+    // UTILITY: TOAST NOTIFICATION
+    // =========================================================================
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2800);
+    }
+
+    // =========================================================================
+    // CAMERA & MICROPHONE MANAGEMENT
+    // =========================================================================
+    async function startMedia() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraErrorMsg.textContent = 'Tu navegador no soporta acceso a cámara o micrófono. Prueba con Chrome, Edge o Firefox actualizado.';
+        return;
+      }
+
+      try {
+        cameraErrorMsg.textContent = 'Solicitando permisos de cámara y micrófono...';
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+          audio: true
+        });
+
+        cameraVideo.srcObject = mediaStream;
+        isCameraEnabled = true;
+        isMicEnabled = true;
+        cameraPlaceholder.classList.add('hidden');
+        updateMediaIndicators();
+        showToast('Cámara y micrófono activados');
+      } catch (err) {
+        console.error('Error getUserMedia:', err);
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          cameraErrorMsg.textContent = 'Permiso denegado. Permite el acceso a la cámara y el micrófono en la barra de direcciones de tu navegador.';
+        } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+          cameraErrorMsg.textContent = 'No se encontró ninguna cámara o micrófono conectado en este dispositivo.';
+        } else {
+          cameraErrorMsg.textContent = 'No se pudo acceder a la cámara o el micrófono. Asegúrate de que otra app no los esté usando.';
+        }
+      }
+    }
+
+    function updateMediaIndicators() {
+      camDot.className = isCameraEnabled ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'w-2 h-2 rounded-full bg-rose-500';
+      micDot.className = isMicEnabled ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'w-2 h-2 rounded-full bg-rose-500';
+    }
+
+    btnEnableCameraOverlay.addEventListener('click', startMedia);
+
+    btnToggleCam.addEventListener('click', () => {
+      if (!mediaStream) {
+        startMedia();
+        return;
+      }
+      const videoTrack = mediaStream.getVideoTracks()[0];
+      if (videoTrack) {
+        isCameraEnabled = !isCameraEnabled;
+        videoTrack.enabled = isCameraEnabled;
+        updateMediaIndicators();
+        showToast(isCameraEnabled ? 'Cámara activada' : 'Cámara silenciada');
+      }
+    });
+
+    btnToggleMic.addEventListener('click', () => {
+      if (!mediaStream) {
+        startMedia();
+        return;
+      }
+      const audioTrack = mediaStream.getAudioTracks()[0];
+      if (audioTrack) {
+        isMicEnabled = !isMicEnabled;
+        audioTrack.enabled = isMicEnabled;
+        updateMediaIndicators();
+        showToast(isMicEnabled ? 'Micrófono activado' : 'Micrófono silenciado');
+      }
+    });
+
+    // =========================================================================
+    // ASPECT RATIO & MIRRORING
+    // =========================================================================
+    function setAspectRatio(ratio) {
+      if (ratio === '16:9') {
+        cameraContainer.className = 'relative w-full aspect-video bg-black rounded-2xl overflow-hidden shadow-inner transition-all duration-300 ring-1 ring-slate-800';
+        btnAspect169.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-sky-500 text-slate-950 shadow-sm';
+        btnAspect916.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white';
+      } else {
+        cameraContainer.className = 'relative w-full max-w-[380px] aspect-[9/16] bg-black rounded-2xl overflow-hidden shadow-inner transition-all duration-300 ring-1 ring-slate-800';
+        btnAspect916.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-sky-500 text-slate-950 shadow-sm';
+        btnAspect169.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white';
+      }
+    }
+
+    btnAspect169.addEventListener('click', () => setAspectRatio('16:9'));
+    btnAspect916.addEventListener('click', () => setAspectRatio('9:16'));
+
+    chkMirrorCam.addEventListener('change', () => {
+      if (chkMirrorCam.checked) {
+        cameraVideo.classList.add('-scale-x-100');
+      } else {
+        cameraVideo.classList.remove('-scale-x-100');
+      }
+    });
+
+    chkMirrorText.addEventListener('change', () => {
+      prompterContent.style.transform = chkMirrorText.checked ? 'scaleX(-1)' : 'none';
+    });
+
+    chkShowPrompter.addEventListener('change', () => {
+      prompterOverlay.classList.toggle('opacity-0', !chkShowPrompter.checked);
+    });
+
+    // =========================================================================
+    // SCRIPT EDITOR & STATS
+    // =========================================================================
+    function syncScriptAndStats() {
+      const text = scriptInput.value;
+      prompterContent.textContent = text;
+
+      const trimmed = text.trim();
+      const words = trimmed ? trimmed.split(/\s+/).length : 0;
+      wordCount.textContent = `${words} ${words === 1 ? 'palabra' : 'palabras'}`;
+
+      // Estimate reading time at ~135 words per minute
+      const totalSeconds = Math.ceil((words / 135) * 60);
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = totalSeconds % 60;
+      estTime.textContent = `~${mins}:${String(secs).padStart(2, '0')} lectura`;
+    }
+
+    scriptInput.addEventListener('input', syncScriptAndStats);
+    btnClearScript.addEventListener('click', () => {
+      scriptInput.value = '';
+      syncScriptAndStats();
+      resetPrompterScroll();
+      scriptInput.focus();
+    });
+
+    // =========================================================================
+    // TELEPROMPTER CONTROLS & SMOOTH rAF SCROLL ENGINE
+    // =========================================================================
+    function applyPrompterStyles() {
+      scrollSpeed = Number(rangeSpeed.value);
+      valSpeed.textContent = `${scrollSpeed} px/s`;
+
+      const fSize = Number(rangeFontSize.value);
+      valFontSize.textContent = `${fSize} px`;
+      prompterContent.style.fontSize = `${fSize}px`;
+
+      const opacity = Number(rangeOpacity.value);
+      valOpacity.textContent = `${opacity}%`;
+      prompterBackdrop.style.backgroundColor = `rgba(2, 6, 23, ${opacity / 100})`;
+
+      const width = Number(rangeWidth.value);
+      valWidth.textContent = `${width}%`;
+      prompterTextWrapper.style.maxWidth = `${width}%`;
+    }
+
+    [rangeSpeed, rangeFontSize, rangeOpacity, rangeWidth].forEach(el => {
+      el.addEventListener('input', applyPrompterStyles);
+    });
+
+    function updatePlayScrollButton() {
+      if (isScrolling) {
+        iconPlayScroll.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+        labelPlayScroll.textContent = 'Pausar scroll';
+        btnPrompterPlay.classList.remove('bg-sky-500', 'hover:bg-sky-400');
+        btnPrompterPlay.classList.add('bg-amber-500', 'hover:bg-amber-400');
+      } else {
+        iconPlayScroll.innerHTML = '<path d="M8 5v14l11-7z"/>';
+        labelPlayScroll.textContent = 'Iniciar scroll';
+        btnPrompterPlay.classList.remove('bg-amber-500', 'hover:bg-amber-400');
+        btnPrompterPlay.classList.add('bg-sky-500', 'hover:bg-sky-400');
+      }
+    }
+
+    function scrollLoop(timestamp) {
+      if (!isScrolling) return;
+      if (!lastFrameTime) lastFrameTime = timestamp;
+
+      const deltaSec = (timestamp - lastFrameTime) / 1000;
+      lastFrameTime = timestamp;
+
+      const maxScroll = prompterScrollBox.scrollHeight - prompterScrollBox.clientHeight;
+      virtualScrollTop += scrollSpeed * deltaSec;
+
+      if (virtualScrollTop >= maxScroll) {
+        prompterScrollBox.scrollTop = maxScroll;
+        stopPrompterScroll();
+        return;
+      }
+
+      prompterScrollBox.scrollTop = virtualScrollTop;
+      rafId = requestAnimationFrame(scrollLoop);
+    }
+
+    function startPrompterScroll() {
+      if (isScrolling) return;
+      virtualScrollTop = prompterScrollBox.scrollTop;
+      isScrolling = true;
+      lastFrameTime = 0;
+      updatePlayScrollButton();
+      rafId = requestAnimationFrame(scrollLoop);
+    }
+
+    function stopPrompterScroll() {
+      isScrolling = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      updatePlayScrollButton();
+    }
+
+    function togglePrompterScroll() {
+      if (isScrolling) {
+        stopPrompterScroll();
+      } else {
+        startPrompterScroll();
+      }
+    }
+
+    function resetPrompterScroll() {
+      stopPrompterScroll();
+      virtualScrollTop = 0;
+      prompterScrollBox.scrollTop = 0;
+    }
+
+    btnPrompterPlay.addEventListener('click', togglePrompterScroll);
+    btnPrompterReset.addEventListener('click', resetPrompterScroll);
+
+    // Sync virtualScrollTop if user scrolls manually
+    prompterScrollBox.addEventListener('scroll', () => {
+      if (!isScrolling) {
+        virtualScrollTop = prompterScrollBox.scrollTop;
+      }
+    });
+
+    // =========================================================================
+    // RECORDING LOGIC (MediaRecorder + Countdown + Timer)
+    // =========================================================================
+    function formatDuration(ms) {
+      const totalSec = Math.floor(ms / 1000);
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function startRecTimer() {
+      recStartTimestamp = Date.now();
+      clearInterval(recTimerInterval);
+      recTimerInterval = setInterval(() => {
+        const currentElapsed = recElapsedBeforePause + (Date.now() - recStartTimestamp);
+        recTimer.textContent = formatDuration(currentElapsed);
+      }, 250);
+    }
+
+    function stopRecTimer() {
+      clearInterval(recTimerInterval);
+    }
+
+    function setRecordingUI(state) {
+      if (state === 'recording') {
+        btnRecordStart.classList.add('hidden');
+        btnRecordPause.classList.remove('hidden');
+        btnRecordPause.classList.add('flex');
+        btnRecordPause.disabled = false;
+        btnRecordStop.classList.remove('hidden');
+        btnRecordStop.classList.add('flex');
+        btnRecordStop.disabled = false;
+
+        iconPauseRec.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+        labelPauseRec.textContent = 'Pausar';
+
+        recBadge.classList.remove('hidden');
+        recBadge.classList.add('flex');
+        recDot.classList.add('animate-pulse-rec');
+        recStatusLabel.textContent = 'GRABANDO';
+      } else if (state === 'paused') {
+        iconPauseRec.innerHTML = '<path d="M8 5v14l11-7z"/>';
+        labelPauseRec.textContent = 'Reanudar';
+        recDot.classList.remove('animate-pulse-rec');
+        recStatusLabel.textContent = 'PAUSADO';
+      } else {
+        btnRecordStart.classList.remove('hidden');
+        btnRecordPause.classList.add('hidden');
+        btnRecordPause.classList.remove('flex');
+        btnRecordStop.classList.add('hidden');
+        btnRecordStop.classList.remove('flex');
+        recBadge.classList.add('hidden');
+        recBadge.classList.remove('flex');
+        recTimer.textContent = '00:00';
+      }
+    }
+
+    function beginMediaRecorder() {
+      if (!mediaStream) return;
+      recordedChunks = [];
+      let options = { mimeType: 'video/webm;codecs=vp9,opus' };
+      if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+        options = { mimeType: 'video/webm;codecs=vp8,opus' };
+      }
+      if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+        options = {};
+      }
+
+      try {
+        mediaRecorder = new MediaRecorder(mediaStream, options);
+      } catch (e) {
+        console.error('MediaRecorder error:', e);
+        showToast('Error al iniciar la grabación en este navegador.');
+        return;
+      }
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          recordedChunks.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        const mimeType = mediaRecorder.mimeType || 'video/webm';
+        const blob = new Blob(recordedChunks, { type: mimeType });
+        if (recordedBlobUrl) URL.revokeObjectURL(recordedBlobUrl);
+        recordedBlobUrl = URL.createObjectURL(blob);
+
+        recordedVideo.src = recordedBlobUrl;
+        btnDownloadVideo.href = recordedBlobUrl;
+        btnDownloadVideo.download = `teleprompter-studio-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.webm`;
+
+        previewModal.classList.remove('hidden');
+        previewModal.classList.add('flex');
+      };
+
+      mediaRecorder.start(200);
+      isRecording = true;
+      isRecPaused = false;
+      recElapsedBeforePause = 0;
+      setRecordingUI('recording');
+      startRecTimer();
+
+      if (chkSyncRec.checked) {
+        startPrompterScroll();
+      }
+    }
+
+    async function handleRecordClick() {
+      if (!mediaStream) {
+        await startMedia();
+        if (!mediaStream) return;
+      }
+
+      const seconds = Number(countdownSelect.value);
+      if (seconds <= 0) {
+        beginMediaRecorder();
+        return;
+      }
+
+      // Show countdown overlay
+      let remaining = seconds;
+      countdownNumber.textContent = remaining;
+      countdownOverlay.classList.remove('hidden');
+      countdownOverlay.classList.add('flex');
+      btnRecordStart.disabled = true;
+
+      clearInterval(countdownInterval);
+      countdownInterval = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          clearInterval(countdownInterval);
+          countdownOverlay.classList.add('hidden');
+          countdownOverlay.classList.remove('flex');
+          btnRecordStart.disabled = false;
+          beginMediaRecorder();
+        } else {
+          countdownNumber.textContent = remaining;
+        }
+      }, 1000);
+    }
+
+    btnRecordStart.addEventListener('click', handleRecordClick);
+
+    btnRecordPause.addEventListener('click', () => {
+      if (!mediaRecorder || !isRecording) return;
+
+      if (!isRecPaused) {
+        mediaRecorder.pause();
+        isRecPaused = true;
+        recElapsedBeforePause += Date.now() - recStartTimestamp;
+        stopRecTimer();
+        setRecordingUI('paused');
+        if (chkSyncRec.checked) stopPrompterScroll();
+      } else {
+        mediaRecorder.resume();
+        isRecPaused = false;
+        startRecTimer();
+        setRecordingUI('recording');
+        if (chkSyncRec.checked) startPrompterScroll();
+      }
+    });
+
+    btnRecordStop.addEventListener('click', () => {
+      if (!mediaRecorder || !isRecording) return;
+      mediaRecorder.stop();
+      isRecording = false;
+      isRecPaused = false;
+      stopRecTimer();
+      setRecordingUI('idle');
+      if (chkSyncRec.checked) stopPrompterScroll();
+    });
+
+    // =========================================================================
+    // MODALS
+    // =========================================================================
+    function closePreviewModal() {
+      recordedVideo.pause();
+      previewModal.classList.add('hidden');
+      previewModal.classList.remove('flex');
+    }
+
+    btnClosePreview.addEventListener('click', closePreviewModal);
+    btnDiscardVideo.addEventListener('click', closePreviewModal);
+
+    btnShowShortcuts.addEventListener('click', () => {
+      shortcutsModal.classList.remove('hidden');
+      shortcutsModal.classList.add('flex');
+    });
+    btnCloseShortcuts.addEventListener('click', () => {
+      shortcutsModal.classList.add('hidden');
+      shortcutsModal.classList.remove('flex');
+    });
+
+    // =========================================================================
+    // KEYBOARD SHORTCUTS
+    // =========================================================================
+    document.addEventListener('keydown', (e) => {
+      const tag = document.activeElement?.tagName?.toLowerCase();
+      if (tag === 'textarea' || tag === 'input' || tag === 'select') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePrompterScroll();
+      } else if (e.code === 'ArrowUp') {
+        e.preventDefault();
+        const nextSpeed = Math.min(150, Number(rangeSpeed.value) + 5);
+        rangeSpeed.value = nextSpeed;
+        applyPrompterStyles();
+        showToast(`Velocidad: ${nextSpeed} px/s`);
+      } else if (e.code === 'ArrowDown') {
+        e.preventDefault();
+        const nextSpeed = Math.max(10, Number(rangeSpeed.value) - 5);
+        rangeSpeed.value = nextSpeed;
+        applyPrompterStyles();
+        showToast(`Velocidad: ${nextSpeed} px/s`);
+      }
+    });
+
+    // =========================================================================
+    // INITIALIZATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      scriptInput.value = DEFAULT_SCRIPT;
+      syncScriptAndStats();
+      applyPrompterStyles();
+      updatePlayScrollButton();
+      // Attempt to initialize camera automatically on load
+      startMedia();
+    });
+  </script>
+</body>
+</html>
